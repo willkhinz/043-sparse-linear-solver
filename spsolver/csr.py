@@ -11,6 +11,8 @@ class SparseMatrixError(ValueError):
 
 def _as_index_array(a, name):
     arr = np.ascontiguousarray(np.asarray(a))
+    if arr.size == 0:
+        return arr.astype(np.int64, copy=False)
     if arr.dtype.kind not in "iu":
         raise SparseMatrixError(f"{name} must be integer, got {arr.dtype}")
     return arr.astype(np.int64, copy=False)
@@ -120,28 +122,39 @@ class CSR:
         return self._row_ids
 
     def matvec(self, x) -> np.ndarray:
-        """y = A @ x via segmented reduction (np.add.reduceat)."""
+        """y = A @ x via per-row accumulation (np.bincount)."""
         x = np.asarray(x, dtype=np.float64)
         if x.ndim != 1 or len(x) != self.shape[1]:
             raise ValueError(f"x has shape {x.shape}, expected ({self.shape[1]},)")
-        nrows = self.shape[0]
-        out = np.zeros(nrows, dtype=np.float64)
-        if self.nnz == 0 or nrows == 0:
-            return out
+        if self.nnz == 0 or self.shape[0] == 0:
+            return np.zeros(self.shape[0], dtype=np.float64)
         prod = self.data * x[self.indices]
+        out = np.bincount(self.row_ids(), weights=prod,
+                          minlength=self.shape[0])
+        return out.astype(np.float64, copy=False)
+
+    def matvec_reduceat(self, x) -> np.ndarray:
+        """Independent kernel: y = A @ x via segmented reduction.
+
+        A zero sentinel is appended so empty-row offsets stay in range;
+        empty-row outputs are then explicitly zeroed (reduceat cannot
+        express zero-length segments directly).
+        """
+        x = np.asarray(x, dtype=np.float64)
+        if len(x) != self.shape[1]:
+            raise ValueError(f"x has len {len(x)}, expected {self.shape[1]}")
+        nrows = self.shape[0]
+        if self.nnz == 0 or nrows == 0:
+            return np.zeros(nrows, dtype=np.float64)
         starts = self.indptr[:-1]
-        safe_starts = np.minimum(starts, self.nnz - 1)
-        seg = np.add.reduceat(prod, safe_starts)
+        prod = np.append(self.data * x[self.indices], 0.0)
+        seg = np.add.reduceat(prod, starts)
         seg[starts == self.indptr[1:]] = 0.0
-        out[:] = seg
-        return out
+        return seg
 
     def matvec_bincount(self, x) -> np.ndarray:
-        """Independent kernel: y = A @ x via np.bincount accumulation."""
-        x = np.asarray(x, dtype=np.float64)
-        prod = self.data * x[self.indices]
-        return np.bincount(self.row_ids(), weights=prod,
-                           minlength=self.shape[0]).astype(np.float64)
+        """Alias of matvec kept under its descriptive name."""
+        return self.matvec(x)
 
     def matvec_reference(self, x) -> np.ndarray:
         """Scalar Python loop; O(nnz) ground-truth kernel for verification."""
