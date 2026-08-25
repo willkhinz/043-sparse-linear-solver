@@ -1,0 +1,106 @@
+SPARSE ITERATIVE SOLVER VERIFICATION HARNESS
+numpy 2.2.6; strict FP mode; seeded deterministic workload
+
+=== csr-matvec ========================================================
+    adversarial edge patterns                      6
+    random property trials                         300
+    worst err / (64*eps*sum|a_ij x_j|)             0.0548
+    [section PASS, wall 0.17s]
+
+=== dense-gt ==========================================================
+    sizes tested                                   n = 1..89
+    worst relative residual                        1.12e-13
+    [section PASS, wall 0.03s]
+
+=== cg-vs-dense =======================================================
+      poisson2d N=15         n=225   nnz=1065    it=56   |x-x_lu|/|x_lu|=5.85e-12
+      poisson2d N=25         n=625   nnz=3025    it=95   |x-x_lu|/|x_lu|=6.72e-12
+      random_spd n=80 s=0    n=80    nnz=456     it=27   |x-x_lu|/|x_lu|=3.91e-12
+      random_spd n=80 s=1    n=80    nnz=476     it=26   |x-x_lu|/|x_lu|=7.67e-12
+      random_spd n=80 s=2    n=80    nnz=422     it=28   |x-x_lu|/|x_lu|=5.16e-12
+      random_spd n=80 s=3    n=80    nnz=512     it=25   |x-x_lu|/|x_lu|=3.28e-12
+      random_spd n=80 s=4    n=80    nnz=436     it=28   |x-x_lu|/|x_lu|=8.69e-12
+      random_spd n=80 s=5    n=80    nnz=502     it=28   |x-x_lu|/|x_lu|=3.08e-12
+      spectrum k=10          n=70    nnz=4900    it=36   |x-x_lu|/|x_lu|=5.68e-12
+      spectrum k=500         n=70    nnz=4900    it=57   |x-x_lu|/|x_lu|=5.14e-13
+    systems verified against dense LU              10
+    worst |x_cg - x_lu|/|x_lu|                     8.69e-12
+    [section PASS, wall 0.09s]
+
+=== cg-theory =========================================================
+      uniform spectrum; bound = ceil(0.5*sqrt(kappa)*ln(2/delta))
+      kappa=     10: measured=  29  bound=   30  ratio=0.96
+      kappa=     30: measured=  46  bound=   52  ratio=0.88
+      kappa=    100: measured=  63  bound=   96  ratio=0.66
+      kappa=    300: measured=  72  bound=  166  ratio=0.43
+      kappa=   1000: measured=  76  bound=  302  ratio=0.25
+      clustered spectrum kappa=1000: cluster=21 vs uniform=75 vs bound=302
+    kappa values probed                            5
+    measured/bound ratio (min..max)                0.25..0.96
+    cluster/uniform iterations @kappa=1e3          21 / 75
+    [section PASS, wall 0.19s]
+
+=== precond-effect ====================================================
+      2D Poisson N=31 (n=961), dense-LU reference:
+      none     iters=112   wall=  0.00s err_vs_lu=3.6e-11
+      jacobi   iters=112   wall=  0.00s err_vs_lu=3.6e-11
+      ssor     iters=46    wall=  0.03s err_vs_lu=6.2e-11
+      ic0      iters=39    wall=  0.02s err_vs_lu=1.4e-10
+      2D Poisson N=63 (n=3969), iteration counts (reference: CG@tol1e-13):
+      none     iters=224   wall=  0.02s err_vs_ref=7.4e-11
+      jacobi   iters=224   wall=  0.02s err_vs_ref=7.4e-11
+      ssor     iters=89    wall=  0.23s err_vs_ref=9.7e-11
+      ic0      iters=76    wall=  0.19s err_vs_ref=8.5e-11
+      mg-vcycle iters=13    wall=  0.01s
+      spread-diagonal random SPD n=400:
+        none   iters=5785   status=converged
+        jacobi iters=20     status=converged
+    poisson2d N=31 plain -> ic0/mg-cg              see table above (112 plain)
+    spread-diag none -> jacobi iters               5785 -> 20
+    [section PASS, wall 1.11s]
+
+=== multigrid =========================================================
+      N=31    dof=961       MG_cycles=7   CG_iters=95    mg_total=  0.00s per_cycle=    0.5ms
+      N=63    dof=3,969     MG_cycles=7   CG_iters=195   mg_total=  0.01s per_cycle=    1.7ms
+      N=127   dof=16,129    MG_cycles=7   CG_iters=389   mg_total=  0.04s per_cycle=    5.9ms
+      N=255   dof=65,025    MG_cycles=7   CG_iters=751   mg_total=  0.16s per_cycle=   23.2ms
+      N=511   dof=261,121   MG_cycles=7   CG_iters=1479  mg_total=  0.66s per_cycle=   93.6ms
+    V-cycles by N                                  7 7 7 7 7
+    CG iters by N (contrast)                       95 195 389 751 1479
+    grid-independence max/min                      1
+    discretization error ratio h->h/2              4.01 (ideal 4 = O(h^2))
+    [section PASS, wall 12.53s]
+
+=== robustness ========================================================
+      indefinite systems: ['breakdown_nonpos_curvature', 'breakdown_nonpos_curvature', 'breakdown_nonpos_curvature']
+      hilbert (kappa up to ~1.7e16): ['n=10:maxiter@relres3e-10', 'n=12:maxiter@relres1e-08']
+      conditioning ladder: kappa~1e6:converged@it2077@rel9e-11; kappa~1e8:maxiter@it7997@rel9e-09; kappa~1e10:maxiter@it20000@rel3e-01; kappa~1e12:maxiter@it20000@rel1e+01
+    indefinite -> breakdown detected               True
+    all statuses truthfully reported               yes
+    [section PASS, wall 3.85s]
+
+=== large-scale =======================================================
+      Poisson grid 1023x1023: dof=1,046,529 nnz=5,228,553
+      hierarchy build: 0.1s, finest-level operator 68 MB, est. live memory ~0.13 GB
+      MG solve: converged cycles=7 wall=2.65s final_relres=6.94e-10
+      random sparse SPD n=120,000 nnz=2,039,870 (build 0.5s, CSR 24 MB)
+      PCG+Jacobi: converged it=18 wall=0.21s final_relres=2.7e-11
+      process RSS watermark after this section: 495 MB
+    largest MG problem dof                         1,046,529 (dense LU would need 8160 GB)
+    MG cycles / wall                               7 / 2.65s
+    largest CG problem dof / nnz                   120,000 / 2,039,870
+    CG+Jacobi iters / wall                         18 / 0.21s
+    [section PASS, wall 3.53s]
+
+=== SUITE SUMMARY ===================================================
+    csr-matvec         PASS      0.17s
+    dense-gt           PASS      0.03s
+    cg-vs-dense        PASS      0.09s
+    cg-theory          PASS      0.20s
+    precond-effect     PASS      1.11s
+    multigrid          PASS     12.53s
+    robustness         PASS      3.85s
+    large-scale        PASS      3.53s
+    suite wall time: 21.5s   peak RSS watermark: 495 MB (started at 32 MB)
+
+OVERALL: PASS

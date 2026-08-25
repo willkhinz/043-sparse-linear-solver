@@ -95,7 +95,7 @@ class Level:
 
 
 def _rb_indices(N: int):
-    idx = np.arange(N * N)
+    idx = np.arange(N * N, dtype=np.int32)
     ii = idx % N
     jj = idx // N
     color = (ii + jj) & 1

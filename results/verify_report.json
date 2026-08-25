@@ -1,0 +1,144 @@
+{
+  "overall": "pass",
+  "suite_wall_s": 21.52,
+  "peak_rss_mb": 494.7,
+  "sections": {
+    "csr-matvec": {
+      "status": "PASS",
+      "wall_s": 0.171,
+      "rows": [
+        [
+          "adversarial edge patterns",
+          "6"
+        ],
+        [
+          "random property trials",
+          "300"
+        ],
+        [
+          "worst err / (64*eps*sum|a_ij x_j|)",
+          "0.0548"
+        ]
+      ]
+    },
+    "dense-gt": {
+      "status": "PASS",
+      "wall_s": 0.029,
+      "rows": [
+        [
+          "sizes tested",
+          "n = 1..89"
+        ],
+        [
+          "worst relative residual",
+          "1.12e-13"
+        ]
+      ]
+    },
+    "cg-vs-dense": {
+      "status": "PASS",
+      "wall_s": 0.091,
+      "rows": [
+        [
+          "systems verified against dense LU",
+          "10"
+        ],
+        [
+          "worst |x_cg - x_lu|/|x_lu|",
+          "8.69e-12"
+        ]
+      ]
+    },
+    "cg-theory": {
+      "status": "PASS",
+      "wall_s": 0.195,
+      "rows": [
+        [
+          "kappa values probed",
+          "5"
+        ],
+        [
+          "measured/bound ratio (min..max)",
+          "0.25..0.96"
+        ],
+        [
+          "cluster/uniform iterations @kappa=1e3",
+          "21 / 75"
+        ]
+      ]
+    },
+    "precond-effect": {
+      "status": "PASS",
+      "wall_s": 1.109,
+      "rows": [
+        [
+          "poisson2d N=31 plain -> ic0/mg-cg",
+          "see table above (112 plain)"
+        ],
+        [
+          "spread-diag none -> jacobi iters",
+          "5785 -> 20"
+        ]
+      ]
+    },
+    "multigrid": {
+      "status": "PASS",
+      "wall_s": 12.533,
+      "rows": [
+        [
+          "V-cycles by N",
+          "7 7 7 7 7"
+        ],
+        [
+          "CG iters by N (contrast)",
+          "95 195 389 751 1479"
+        ],
+        [
+          "grid-independence max/min",
+          "1"
+        ],
+        [
+          "discretization error ratio h->h/2",
+          "4.01 (ideal 4 = O(h^2))"
+        ]
+      ]
+    },
+    "robustness": {
+      "status": "PASS",
+      "wall_s": 3.849,
+      "rows": [
+        [
+          "indefinite -> breakdown detected",
+          "True"
+        ],
+        [
+          "all statuses truthfully reported",
+          "yes"
+        ]
+      ]
+    },
+    "large-scale": {
+      "status": "PASS",
+      "wall_s": 3.528,
+      "rows": [
+        [
+          "largest MG problem dof",
+          "1,046,529 (dense LU would need 8160 GB)"
+        ],
+        [
+          "MG cycles / wall",
+          "7 / 2.65s"
+        ],
+        [
+          "largest CG problem dof / nnz",
+          "120,000 / 2,039,870"
+        ],
+        [
+          "CG+Jacobi iters / wall",
+          "18 / 0.21s"
+        ]
+      ]
+    }
+  },
+  "failures": []
+}

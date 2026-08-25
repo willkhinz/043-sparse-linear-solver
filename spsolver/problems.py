@@ -20,30 +20,60 @@ def poisson1d(N: int):
 
 
 def poisson2d(N: int):
-    """2D five-point Laplacian on unit square, Dirichlet BCs, N x N interior."""
+    """2D five-point Laplacian on unit square, Dirichlet BCs, N x N interior.
+
+    Memory-lean assembly: slot-major triplets compressed by a validity mask,
+    then one stable sort by row (column order within rows is preserved).
+    """
     h = 1.0 / (N + 1)
     invh2 = 1.0 / h ** 2
+    n = N * N
     jj, ii = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
     jj, ii = jj.ravel(), ii.ravel()
-    idx = (jj * N + ii).astype(np.int64)
+    idx = (jj * N + ii).astype(np.int32)
 
-    rows = [idx]
-    cols = [idx]
-    vals = [np.full(len(idx), 4.0)]
-    for dc, dj, cond in (
-        (-1, 0, ii > 0),
-        (+1, 0, ii < N - 1),
-        (0, -1, jj > 0),
-        (0, +1, jj < N - 1),
-    ):
-        rows.append(idx[cond])
-        cols.append((idx + dj * N + dc)[cond])
-        vals.append(np.full(int(cond.sum()), -1.0))
+    dirs = (
+        (-N, jj > 0),
+        (-1, ii > 0),
+        (None, None),
+        (+1, ii < N - 1),
+        (+N, jj < N - 1),
+    )
+    slot_cols = np.empty((5, n), dtype=np.int32)
+    slot_valid = np.empty((5, n), dtype=bool)
+    slot_vals = np.empty((5, n), dtype=np.float64)
+    for s_i, (off, cond) in enumerate(dirs):
+        if off is None:
+            slot_valid[s_i] = True
+            slot_cols[s_i] = idx
+            slot_vals[s_i] = 4.0
+        else:
+            slot_valid[s_i] = cond
+            slot_cols[s_i] = idx + off
+            slot_vals[s_i] = -1.0
+    del ii, jj
 
-    all_rows = np.concatenate(rows)
-    all_cols = np.concatenate(cols)
-    all_vals = np.concatenate(vals) * invh2
-    return CSR.from_coo((N * N, N * N), all_rows, all_cols, all_vals), h
+    keep = slot_valid.ravel()
+    del slot_valid
+    rows = np.tile(idx, 5)[keep]
+    cols_all = slot_cols.ravel()[keep]
+    del slot_cols
+    vals_all = slot_vals.ravel()[keep]
+    del slot_vals, keep
+
+    order = np.argsort(rows, kind="stable")
+    counts = np.bincount(rows, minlength=n)
+    del rows
+    indices = cols_all[order]
+    del cols_all
+    data = vals_all[order]
+    del vals_all, order
+    data *= invh2
+    indptr = np.zeros(n + 1, dtype=np.int64)
+    np.cumsum(counts, out=indptr[1:])
+    A = CSR((n, n), data, indices.astype(np.int32, copy=False),
+            indptr, skip_validation=True)
+    return A, h
 
 
 def path_laplacian(N: int) -> CSR:
@@ -56,40 +86,60 @@ def path_laplacian(N: int) -> CSR:
     return CSR.from_coo((N, N), rows, cols, vals)
 
 
-def random_spd(n: int, density: float, seed: int, shift: float = 1.0,
-               diag_spread: float = 0.0) -> CSR:
+def random_spd(n: int, density: float | None = None, seed: int = 0,
+               shift: float = 1.0, diag_spread: float = 0.0,
+               avg_degree: float | None = None) -> CSR:
     """Random sparse SPD matrix, strictly diagonally dominant after boosting.
 
+    Entry sampling is O(nnz): either give avg_degree (off-diagonal partners
+    per row, scales to millions of rows) or density (fraction of the upper
+    triangle, only sensible for moderate n).
     diag_spread > 0 scales row/col i by exp(spread*z_i), creating widely
     varying diagonal magnitudes (hard for plain CG, easy for Jacobi).
     """
     rng = np.random.default_rng(seed)
-    iu, ju = np.triu_indices(n, k=1)
-    m = len(iu)
-    mask = rng.random(m) < density
-    iu, ju = iu[mask], ju[mask]
+    if avg_degree is not None:
+        T = max(int(avg_degree * n), 2)
+        iu = rng.integers(0, n, T, dtype=np.int32)
+        ju = rng.integers(0, n, T, dtype=np.int32)
+        keep = iu != ju
+        iu, ju = iu[keep], ju[keep]
+        del keep
+    else:
+        d = density if density is not None else 0.05
+        m = n * (n - 1) // 2
+        mask = rng.random(m) < d
+        iu_all, ju_all = np.triu_indices(n, k=1)
+        iu, ju = iu_all[mask].astype(np.int32), ju_all[mask].astype(np.int32)
     half = len(iu)
     v = rng.standard_normal(half)
-    rows = np.concatenate([iu, ju, np.arange(n)])
-    cols = np.concatenate([ju, iu, np.arange(n)])
-    vals = np.concatenate([v, v, rng.uniform(1.0, 2.0, n)])
+    m_tot = 2 * half + n
+    rows = np.empty(m_tot, dtype=np.int32)
+    cols = np.empty(m_tot, dtype=np.int32)
+    vals = np.empty(m_tot, dtype=np.float64)
+    ar = np.arange(n, dtype=np.int32)
+    rows[:half] = iu
+    rows[half: 2 * half] = ju
+    rows[2 * half:] = ar
+    cols[:half] = ju
+    cols[half: 2 * half] = iu
+    cols[2 * half:] = ar
+    vals[:half] = v
+    vals[half: 2 * half] = v
+    vals[2 * half:] = rng.uniform(1.0, 2.0, n)
+    del iu, ju, v
     if diag_spread > 0.0:
         s = np.exp(diag_spread * rng.standard_normal(n))
-        sc = s[iu] * s[ju]
-        vals[:half] = v * sc
-        vals[half: 2 * half] = v * sc
-        vals[2 * half:] = vals[2 * half:] * s[np.arange(n)] ** 2
-    A = CSR.from_coo((n, n), rows, cols, vals)
-    rowsum = np.bincount(A.row_ids(), weights=np.abs(A.data), minlength=n)
-    boost = 0.5 * rowsum + shift
-    d = np.arange(n)
-    A = CSR.from_coo(
-        (n, n),
-        np.concatenate([A.row_ids(), d]),
-        np.concatenate([A.indices.astype(np.int64), d]),
-        np.concatenate([A.data, boost]),
-    )
-    return A
+        sc = s[rows[:half]] * s[cols[:half]]
+        vals[:half] *= sc
+        vals[half: 2 * half] *= sc
+        vals[2 * half:] *= s[np.arange(n)] ** 2
+        del s, sc
+    off_rowsum = np.bincount(rows[: 2 * half],
+                             weights=np.abs(vals[: 2 * half]),
+                             minlength=n)
+    vals[2 * half:] += off_rowsum + shift
+    return CSR.from_coo((n, n), rows, cols, vals)
 
 
 def spd_with_spectrum(n: int, kappa: float, dist: str = "uniform",

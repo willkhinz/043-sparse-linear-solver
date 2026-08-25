@@ -15,7 +15,7 @@ def _as_index_array(a, name):
         return arr.astype(np.int64, copy=False)
     if arr.dtype.kind not in "iu":
         raise SparseMatrixError(f"{name} must be integer, got {arr.dtype}")
-    return arr.astype(np.int64, copy=False)
+    return arr
 
 
 class CSR:
@@ -117,8 +117,9 @@ class CSR:
         """Expanded per-entry row index array (cached), length nnz."""
         if self._row_ids is None or len(self._row_ids) != self.nnz:
             counts = np.diff(self.indptr)
-            self._row_ids = np.repeat(np.arange(self.shape[0], dtype=np.int64),
-                                      counts)
+            self._row_ids = np.repeat(
+                np.arange(self.shape[0], dtype=np.int32),
+                counts.astype(np.int64))
         return self._row_ids
 
     def matvec(self, x) -> np.ndarray:
