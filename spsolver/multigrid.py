@@ -160,7 +160,9 @@ class PoissonHierarchy:
         for i in rng:
             s = bl[i]
             for k in range(indptr[i], indptr[i + 1]):
-                s -= data[k] * xl[cols[k]]
+                c = cols[k]
+                if c != i:
+                    s -= data[k] * xl[c]
             xl[i] = s / dl[i]
         x[:] = xl
 
